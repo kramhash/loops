@@ -1,6 +1,9 @@
-// The shape of a loops song in time, whatever its notes: 8 bars, the calm
-// (bars 1–4) and the drop (bars 5–8), whose first three bars carry the
-// "action" kicks and whose last bar settles back so the loop wraps.
+// The shape of a loops song in time, whatever its notes. An 8-bar song is the
+// calm (bars 1–4) and the drop (bars 5–8), whose first three bars carry the
+// "action" kicks and whose last bar settles back so the loop wraps. A 9-bar
+// song is the calm (bars 1–5), the drop (bars 6–8, all action) and the break
+// (bar 9), which settles back. Works read only what is here, so any song
+// drives any work.
 import { beatToMs, type ArrangementProject } from "@vixeq/core";
 import { beatAt, songSeconds, wrap } from "./song-uniforms";
 
@@ -26,9 +29,9 @@ export type SongShape = {
   beats: number;
   beatSeconds: number;
   dropBeat: number;
-  /** The drop's last bar, which eases back to the calm. */
+  /** The last bar, which eases back to the calm: the break, or the drop's last bar in a song without one. */
   settleBeat: number;
-  /** Action kicks in the drop (all but its last bar's). */
+  /** Beats of action in the drop: every beat from the drop to the settle. */
   actionBeats: number;
   secondsAt(beat: number): number;
   /** 0 in the calm, 1 in the drop: rising through the calm's last beat, settling over the last bar. */
@@ -42,7 +45,7 @@ export type SongShape = {
   songTime(time: number): { t: number; beat: number; sinceBeat: number };
 };
 
-/** The shape of `song`, which has a section named "drop". */
+/** The shape of `song`, which has a section named "drop" and may have one named "break" after it. */
 export const createSongShape = (song: ArrangementProject): SongShape => {
   const drop = song.sections.find((section) => section.id === "drop");
   if (!drop) throw new Error('A loops song needs a section named "drop".');
@@ -51,7 +54,8 @@ export const createSongShape = (song: ArrangementProject): SongShape => {
   const secondsAt = (beat: number): number => beatToMs(song.timing, beat) / 1000;
   const beatSeconds = secondsAt(1);
   const dropBeat = drop.startBeat;
-  const settleBeat = drop.endBeat - 4;
+  const breakSection = song.sections.find((section) => section.id === "break");
+  const settleBeat = breakSection ? breakSection.startBeat : drop.endBeat - 4;
   const actionBeats = settleBeat - dropBeat;
   const dropSeconds = secondsAt(dropBeat);
   const settleSeconds = secondsAt(settleBeat);

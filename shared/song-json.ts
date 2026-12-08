@@ -5,9 +5,17 @@ import { createArrangement, createProject, type ArrangementProject, type Sequenc
 import type { UniformSource } from "@frapx/fx-passes";
 import { songUniforms, wrap } from "./song-uniforms";
 
+/**
+ * Bars in each section, in order: the calm, the drop and, in a 9-bar song,
+ * the break. Without a break the drop's last bar settles back instead.
+ */
+export type SongSections = { calm: number; drop: number; break?: number };
+
 export type SongJson = {
   bpm: number;
   bars: number;
+  /** Missing in songs imported before 9-bar songs: the calm and the drop split `bars` in half. */
+  sections?: SongSections;
   /** Frames per second of `bands`. */
   fps: number;
   /** Per 16th, 0–1: how hard each drum stem hit there (0 for no hit). */
@@ -20,32 +28,45 @@ export type SongJson = {
 
 const DRUMS = ["kick", "snare", "hat"] as const;
 
-/** The song as a vixeq arrangement: bars 1–4 the calm, 5–8 the drop. */
+/**
+ * The song as a vixeq arrangement with a `calm`, a `drop` and, when the song
+ * has one, a `break` section: bars 1–4 and 5–8 of an 8-bar song, bars 1–5,
+ * 6–8 and 9 of a 9-bar one.
+ */
 export const arrangementFromJson = (json: SongJson): ArrangementProject => {
-  const half = json.bars / 2;
-  const steps = half * 16;
-  const section = (firstBar: number): SequenceProject =>
+  const { calm, drop, break: breakBars = 0 } = json.sections ?? { calm: json.bars / 2, drop: json.bars / 2 };
+  if (calm + drop + breakBars !== json.bars) {
+    throw new Error(`song.json sections (${calm} + ${drop} + ${breakBars} bars) do not add up to its ${json.bars} bars`);
+  }
+  const pattern = (firstBar: number, bars: number): SequenceProject =>
     createProject({
       bpm: json.bpm,
-      stepCount: steps,
+      stepCount: bars * 16,
       stepsPerBeat: 4,
       tracks: [
-        ...DRUMS.map((id) => ({ id, name: id, steps: json.tracks[id].slice(firstBar * 16, firstBar * 16 + steps) })),
+        ...DRUMS.map((id) => ({ id, name: id, steps: json.tracks[id].slice(firstBar * 16, (firstBar + bars) * 16) })),
         {
           id: "energy",
           name: "energy",
-          steps: json.energy.slice(firstBar, firstBar + half).flatMap((value) => Array<number>(16).fill(value))
+          steps: json.energy.slice(firstBar, firstBar + bars).flatMap((value) => Array<number>(16).fill(value))
         }
       ]
     });
+  const parts = [
+    { id: "calm", firstBar: 0, bars: calm },
+    { id: "drop", firstBar: calm, bars: drop },
+    ...(breakBars > 0 ? [{ id: "break", firstBar: calm + drop, bars: breakBars }] : [])
+  ];
   return createArrangement({
     timing: { bpm: json.bpm },
     durationBeats: json.bars * 4,
-    patterns: { calm: section(0), drop: section(half) },
-    sections: [
-      { id: "calm", patternId: "calm", startBeat: 0, endBeat: half * 4 },
-      { id: "drop", patternId: "drop", startBeat: half * 4, endBeat: json.bars * 4 }
-    ]
+    patterns: Object.fromEntries(parts.map(({ id, firstBar, bars }) => [id, pattern(firstBar, bars)])),
+    sections: parts.map(({ id, firstBar, bars }) => ({
+      id,
+      patternId: id,
+      startBeat: firstBar * 4,
+      endBeat: (firstBar + bars) * 4
+    }))
   });
 };
 

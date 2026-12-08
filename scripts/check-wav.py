@@ -1,6 +1,6 @@
 """Check a loop WAV against the bar grid before syncing the picture to it.
 
-Usage: python3 -I scripts/check-wav.py audio/music.wav [--bpm 128] [--bars 8]
+Usage: python3 -I scripts/check-wav.py audio/music.wav [--bpm 128] [--bars 8]   (--bars 9 for a 9-bar song)
 
 Reports length vs. the bar grid, sample rate, peak level, and the offset of
 the hi-hat 16th grid (onsets in a 6 kHz high-passed copy, decoded with ffmpeg).

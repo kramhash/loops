@@ -1,6 +1,7 @@
 """Bring a song exported from FL Studio into loops (see docs/song-workflow.md).
 
-Usage: python3 -I scripts/import-song.py <name> <export-dir> [--master F] [--kick F] [--snare F] [--hat F] [--force]
+Usage: python3 -I scripts/import-song.py <name> <export-dir> [--master F] [--kick F] [--snare F] [--hat F]
+       [--bars 8|9] [--sections CALM,DROP[,BREAK]] [--force]
 
 <export-dir> holds FL's "Split mixer tracks" export: the master and the
 KICK / SNARE / HAT stems (found by those words in the file names, or named
@@ -9,10 +10,16 @@ music/<name>/: music.wav (the master), music.m4a (for the browser),
 song.json (the drum hits per 16th, the bar loudness and four bands per
 frame) and song.svg (a picture of it all, to check by eye).
 
-Checks that stop it (unless --force): not 48 kHz; not exactly 8 bars at
-120, 128 or 144 BPM; true peak over -1 dBTP; the beat grid more than 2 ms
-off sample 0 (FL's plugin delay compensation shifts it; turn on
-"Trim PDC silence"). Loudness away from -14 LUFS only warns.
+A song is 8 bars (calm 4, drop 4) or 9 bars (calm 5, drop 3, break 1);
+--sections names another split. The length says which, and the tempo: the
+loop must be a whole number of frames at 60 fps and the tempo a whole BPM.
+When a length fits both (15 s is 8 bars at 128 or 9 at 144), --bars picks.
+
+Checks that stop it (unless --force): not 48 kHz; a length that is no whole
+number of bars at a whole BPM and a whole number of frames; true peak over
+-1 dBTP; the beat grid more than 2 ms off sample 0 (FL's plugin delay
+compensation shifts it; turn on "Trim PDC silence"). Loudness away from
+-14 LUFS only warns.
 """
 
 import argparse
@@ -31,8 +38,9 @@ check = import_module("check-wav")
 
 RATE = 48000
 FPS = 60
-BARS = 8
-BPMS = (120, 128, 144)
+# Bars in a song, and the sections they split into by default: calm, drop, break.
+SECTIONS = {8: (4, 4, 0), 9: (5, 3, 1)}
+BPM_RANGE = (60, 200)
 LUFS_TARGET = -14.0
 LUFS_TOLERANCE = 2.0
 TRUE_PEAK_MAX = -1.0
@@ -163,6 +171,41 @@ def envelope(values):
     return out
 
 
+def tempos(samples_count, rate, bars_choices):
+    """(bars, bpm) pairs the master's length is exactly: a whole BPM, and a
+    whole number of frames at FPS."""
+    fits = []
+    for bars in bars_choices:
+        bpm = bars * 4 * 60 * rate / samples_count
+        rounded = round(bpm)
+        if abs(bpm - rounded) > 0.01 or not BPM_RANGE[0] <= rounded <= BPM_RANGE[1]:
+            continue
+        frames = bars * 4 * 60 * FPS / rounded
+        if abs(frames - round(frames)) < 1e-9 and abs(samples_count - rate * bars * 4 * 60 / rounded) < 1:
+            fits.append((bars, rounded))
+    return fits
+
+
+def parse_sections(text, bars):
+    if text is None:
+        if bars not in SECTIONS:
+            sys.exit(f"{bars} bars has no default sections; name them with --sections CALM,DROP[,BREAK]")
+        calm, drop, brk = SECTIONS[bars]
+    else:
+        values = [int(v) for v in text.split(",")]
+        if len(values) not in (2, 3):
+            sys.exit("--sections is CALM,DROP or CALM,DROP,BREAK, in bars")
+        calm, drop, brk = (values + [0])[:3]
+    if calm < 1 or drop < 1 or brk < 0 or calm + drop + brk != bars:
+        sys.exit(f"sections {calm},{drop},{brk} do not split {bars} bars")
+    if brk == 0 and drop < 2:
+        sys.exit("without a break the drop needs 2 bars or more: its last bar settles back")
+    sections = {"calm": calm, "drop": drop}
+    if brk:
+        sections["break"] = brk
+    return sections
+
+
 def svg(song, path):
     width, row = 1280, 40
     steps = len(song["tracks"]["kick"])
@@ -170,7 +213,7 @@ def svg(song, path):
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{row * 3 + 260}" font-family="monospace" font-size="12">',
              f'<rect width="100%" height="100%" fill="#06090d"/>']
     sx = (width - 80) / steps
-    for bar in range(BARS + 1):
+    for bar in range(song["bars"] + 1):
         x = 70 + bar * 16 * sx
         parts.append(f'<line x1="{x:.1f}" y1="0" x2="{x:.1f}" y2="{row * 3 + 250}" stroke="#1c2a33"/>')
     for r, name in enumerate(("kick", "snare", "hat")):
@@ -197,6 +240,8 @@ def main():
     parser.add_argument("export_dir")
     for role in ("master", "kick", "snare", "hat"):
         parser.add_argument(f"--{role}")
+    parser.add_argument("--bars", type=int, choices=sorted(SECTIONS), help="when the length fits both 8 and 9 bars")
+    parser.add_argument("--sections", help="bars of the calm, the drop and the break, e.g. 5,3,1")
     parser.add_argument("--force", action="store_true", help="write the song even when a check fails")
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.name):
@@ -211,13 +256,20 @@ def main():
     rate, samples_count = int(info["sample_rate"]), int(info["duration_ts"])
     if rate != RATE:
         problems.error(f"master is {rate} Hz; export at {RATE} Hz")
-    bpm = next((b for b in BPMS if abs(samples_count - rate * BARS * 4 * 60 / b) < 1), None)
-    if bpm is None:
-        candidates = ", ".join(f"{b} BPM = {rate * BARS * 4 * 60 // b} samples" for b in BPMS)
-        problems.error(f"master is {samples_count} samples, not {BARS} bars at {candidates}")
-        bpm = min(BPMS, key=lambda b: abs(samples_count - rate * BARS * 4 * 60 / b))
-    loop_seconds = BARS * 4 * 60 / bpm
-    print(f"bpm     {bpm} ({loop_seconds:.3f} s, {round(loop_seconds * FPS)} frames at {FPS} fps)")
+    fits = tempos(samples_count, rate, [args.bars] if args.bars else sorted(SECTIONS))
+    if len(fits) > 1:
+        sys.exit(f"master's length fits {', '.join(f'{b} bars at {t} BPM' for b, t in fits)}; pick with --bars")
+    if fits:
+        bars, bpm = fits[0]
+    else:
+        bars = args.bars or 8
+        bpm = round(bars * 4 * 60 * rate / samples_count)
+        problems.error(f"master is {samples_count} samples: not {' or '.join(str(b) for b in ([args.bars] if args.bars else sorted(SECTIONS)))} "
+                       f"bars at a whole BPM that makes a whole number of frames at {FPS} fps")
+    sections = parse_sections(args.sections, bars)
+    loop_seconds = bars * 4 * 60 / bpm
+    print(f"bpm     {bpm}, {bars} bars ({loop_seconds:.3f} s, {round(loop_seconds * FPS)} frames at {FPS} fps)")
+    print(f"bars    {', '.join(f'{name} {count}' for name, count in sections.items())}")
 
     integrated, true_peak = loudness(files["master"])
     print(f"level   {integrated:.1f} LUFS, true peak {true_peak:.1f} dBTP")
@@ -237,7 +289,7 @@ def main():
     if problems.errors and not args.force:
         sys.exit(f"{len(problems.errors)} check(s) failed; fix the export, or pass --force to write it anyway")
 
-    steps = BARS * 16
+    steps = bars * 16
     tracks = {}
     for role in ("kick", "snare", "hat"):
         hits = drum_hits(check.decode(str(files[role]), RATE), bpm, steps, loop_seconds) if files.get(role) else None
@@ -245,15 +297,16 @@ def main():
         print(f"{role:7s} {sum(1 for v in tracks[role] if v > 0)}/{steps} sixteenths hit")
 
     master = check.decode(str(files["master"]), RATE)
-    bar_seconds = loop_seconds / BARS
-    levels = [db(rms(master, b * bar_seconds, (b + 1) * bar_seconds)) for b in range(BARS)]
+    bar_seconds = loop_seconds / bars
+    levels = [db(rms(master, b * bar_seconds, (b + 1) * bar_seconds)) for b in range(bars)]
     low, high = min(levels), max(levels)
     energy = [round(ENERGY_MIN + (1 - ENERGY_MIN) * (level - low) / ((high - low) or 1), 3) for level in levels]
     frames = round(loop_seconds * FPS)
     song = {
         "source": files["master"].name,
         "bpm": bpm,
-        "bars": BARS,
+        "bars": bars,
+        "sections": sections,
         "fps": FPS,
         "lufs": round(integrated, 1),
         "tracks": tracks,

@@ -1,19 +1,31 @@
 # Making a song for loops
 
-Every song is **8 bars**: bars 1–4 the calm, bars 5–8 the drop. The works
-are built on that shape: the drop's first three bars each move the picture
-their own way, its last bar settles back so the loop wraps, and a making-of
-shows one stage per bar.
+A song is **8 or 9 bars**:
 
-**Tempo: 120, 128 or 144 BPM.** At 60 fps the loop has to be a whole number
-of frames for its end to meet its start exactly, and 8 bars is 115200 ÷ BPM
-frames: 960 (16 s), 900 (15 s) or 800 (13.3 s). Other tempos land between
-frames.
+| Bars | Calm | Drop | Break |
+| --- | --- | --- | --- |
+| 8 | bars 1–4 | bars 5–8 | none: the drop's last bar settles |
+| 9 | bars 1–5 | bars 6–8 | bar 9 |
+
+The works are built on that shape: three bars of the drop each move the
+picture their own way, the last bar (the break, or the drop's last bar)
+settles back so the loop wraps, and a making-of shows one stage per bar. Any
+work plays any song: a work reads only where the drop and the settle are.
+
+**Tempo: a whole BPM that makes a whole number of frames.** At 60 fps the
+loop has to be a whole number of frames for its end to meet its start
+exactly: 8 bars is 115200 ÷ BPM frames, 9 bars 129600 ÷ BPM. Other tempos
+land between frames.
+
+| Bars | BPM (frames, seconds) |
+| --- | --- |
+| 8 | 120 (960, 16 s), 128 (900, 15 s), 144 (800, 13.3 s), 150, 160 |
+| 9 | 120 (1080, 18 s), 135 (960, 16 s), 144 (900, 15 s), 150, 160 |
 
 ## The FL Studio template (once per tempo)
 
-- 8 bars in the Playlist with loop markers around them; patterns `calm` and
-  `drop`.
+- 8 or 9 bars in the Playlist with loop markers around them; patterns
+  `calm` and `drop` (and `break` in a 9-bar song).
 - **Mixer inserts 1–3 are KICK, SNARE and HAT**, and nothing else goes to
   them. Every other sound goes to insert 4 or later. Those three stems are
   how the picture knows when a drum hits; a song without one of them leaves
@@ -59,9 +71,13 @@ KICK / SNARE / HAT stems by name (or take `--master`, `--kick`, `--snare`,
 `--hat`), then:
 
 - **checks** the master and stops on a failure (`--force` writes anyway):
-  48 kHz; exactly 8 bars at 120, 128 or 144 BPM; true peak at most −1 dBTP;
-  the beat grid within 2 ms of sample 0. Loudness away from −14 LUFS only
-  warns.
+  48 kHz; exactly 8 or 9 bars at a whole BPM that makes a whole number of
+  frames; true peak at most −1 dBTP; the beat grid within 2 ms of sample 0.
+  Loudness away from −14 LUFS only warns. The length says how many bars and
+  which tempo; when it fits both (15 s is 8 bars at 128 BPM or 9 at 144),
+  `--bars 8` or `--bars 9` picks.
+- **splits the bars** into the calm, the drop and the break: 4 + 4 for 8 bars,
+  5 + 3 + 1 for 9. `--sections 4,3,1` (calm, drop, break) names another.
 - **reads the drums**: on each 16th, whether the stem rises into a hit,
   and how hard (0.2–1).
 - **measures four bands** of the master (under 150 Hz, 150–600 Hz,
@@ -73,7 +89,8 @@ KICK / SNARE / HAT stems by name (or take `--master`, `--kick`, `--snare`,
 ## In the works
 
 `shared/songs.ts` loads every `music/*/song.json` as a vixeq arrangement
-(`calm` and `drop` sections) and gives a work its uniforms:
+(`calm`, `drop` and, in a 9-bar song, `break` sections) and gives a work its
+uniforms:
 
 | Uniform | From | |
 | --- | --- | --- |
