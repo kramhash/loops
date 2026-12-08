@@ -1,3 +1,5 @@
+import { wrap } from "./song-uniforms";
+
 export type Soundtrack = {
   /**
    * The work's clock in seconds: the page's own while silent, the song's
@@ -10,23 +12,30 @@ export type Soundtrack = {
 
 type Playing = { context: AudioContext; node: AudioBufferSourceNode; from: number; startedAt: number };
 
+/** A stretch of the loop to repeat instead of the whole of it, in seconds: [from, to). */
+export type LoopRange = { from: number; to: number };
+
 /**
  * The song joins the loop where the picture is and then leads it, so the
- * picture never jumps when the sound comes in or goes out.
+ * picture never jumps when the sound comes in or goes out. With `range`, the
+ * picture and the song repeat only that stretch, at its own times in the song.
  */
-export const createSoundtrack = (url: string, loopSeconds: number): Soundtrack => {
+export const createSoundtrack = (url: string, loopSeconds: number, range?: LoopRange): Soundtrack => {
   let context: AudioContext | null = null;
   let song: Promise<AudioBuffer> | null = null;
   let playing: Playing | null = null;
   // While silent: time = silentFrom + seconds since silentSince.
-  let silentFrom = 0;
+  let silentFrom = range?.from ?? 0;
   let silentSince = performance.now();
+  // Folds a running time into the range, if there is one.
+  const fold = (x: number): number =>
+    range ? range.from + wrap(x - range.from, range.to - range.from) : x;
 
   const time = (): number => {
-    if (!playing) return silentFrom + (performance.now() - silentSince) / 1000;
+    if (!playing) return fold(silentFrom + (performance.now() - silentSince) / 1000);
     // What is heard now left the context outputLatency ago.
     const heard = playing.context.currentTime - (playing.context.outputLatency || 0);
-    return playing.from + Math.max(heard - playing.startedAt, 0);
+    return fold(playing.from + Math.max(heard - playing.startedAt, 0));
   };
 
   const stop = (): void => {
@@ -56,10 +65,11 @@ export const createSoundtrack = (url: string, loopSeconds: number): Soundtrack =
     node.buffer = buffer;
     node.loop = true;
     // Exactly the loop, whatever padding the decoder left at the end.
-    node.loopEnd = loopSeconds;
+    node.loopStart = range?.from ?? 0;
+    node.loopEnd = range?.to ?? loopSeconds;
     node.connect(context.destination);
     node.start(0, ((from % loopSeconds) + loopSeconds) % loopSeconds);
-    // Keeps the time unwrapped, so it never runs backwards at the switch.
+    // Keeps the time unwrapped (but for a range), so it never runs backwards at the switch.
     playing = { context, node, from, startedAt: context.currentTime };
   };
 

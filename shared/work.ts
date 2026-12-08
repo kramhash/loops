@@ -9,7 +9,7 @@ import {
   type UniformSource
 } from "@frapx/fx-passes";
 import { registerRenderTarget } from "@frapx/tool-capture";
-import { createSoundtrack } from "./soundtrack";
+import { createSoundtrack, type LoopRange } from "./soundtrack";
 import "./stage.css";
 
 declare global {
@@ -35,13 +35,30 @@ export type WorkOptions = {
   sources: UniformSource[];
   /** Textures every pass that declares them can read (such as captions). */
   textures?: TextureMap;
-  /** The song the browser plays, and the loop's length in seconds. */
-  music: { url: string; seconds: number };
+  /**
+   * The song the browser plays, the loop's length in seconds, and its bars
+   * (at one tempo), which `?bars=a-b` counts in.
+   */
+  music: { url: string; seconds: number; bars: number };
   /**
    * Extra `--set key=value` parameters for frapx-render, applied as uniforms
    * (for example `stage` in a making-of).
    */
   renderUniforms?: readonly string[];
+};
+
+/**
+ * `?bars=8-9` (or `?bars=9`): the bars, counted from 1, that the page repeats
+ * instead of the whole loop, to check them with their sound before a render.
+ */
+const barRange = (value: string | null, { seconds, bars }: WorkOptions["music"]): LoopRange | undefined => {
+  const match = value?.match(/^(\d+)(?:-(\d+))?$/);
+  if (!match) return undefined;
+  const first = Number(match[1]);
+  const last = Number(match[2] ?? match[1]);
+  if (first < 1 || last < first || last > bars) return undefined;
+  const barSeconds = seconds / bars;
+  return { from: (first - 1) * barSeconds, to: last * barSeconds };
 };
 
 export const startWork = ({ passes, sources, textures, music, renderUniforms = [] }: WorkOptions): PassesInstance => {
@@ -54,6 +71,7 @@ export const startWork = ({ passes, sources, textures, music, renderUniforms = [
   const params = new URLSearchParams(window.location.search);
   const stillFrame = params.has("frame") ? Number(params.get("frame")) : null;
   const holdsFrame = stillFrame !== null && Number.isInteger(stillFrame) && stillFrame >= 0;
+  const range = barRange(params.get("bars"), music);
 
   // Set once frapx-render prepares the page, which then always renders at full quality.
   let exporting = false;
@@ -63,7 +81,7 @@ export const startWork = ({ passes, sources, textures, music, renderUniforms = [
 
   // The page starts silent; the sound button brings the song in where the
   // loop is, and from then on the song's position is the time.
-  const soundtrack = createSoundtrack(music.url, music.seconds);
+  const soundtrack = createSoundtrack(music.url, music.seconds, range);
 
   // While playing, every frame draws one sample. A frame that holds still
   // (reduced motion, ?frame=N) refines to SAMPLES by itself.

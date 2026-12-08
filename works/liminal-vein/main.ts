@@ -13,5 +13,5 @@ startWork({
     ...finishPasses({ loopSeconds: song.shape.seconds })
   ],
   sources: [...song.channels, tunnelMotion(song.shape)],
-  music: { url: song.musicUrl, seconds: song.shape.seconds }
+  music: { url: song.musicUrl, seconds: song.shape.seconds, bars: song.shape.beats / 4 }
 });

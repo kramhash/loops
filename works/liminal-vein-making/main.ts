@@ -20,5 +20,5 @@ startWork({
   ],
   sources: [...song.channels, tunnelMotion(song.shape), makingStages(song.shape)],
   textures: { captions: { source: drawCaptions(), filter: "linear" } },
-  music: { url: song.musicUrl, seconds: song.shape.seconds }
+  music: { url: song.musicUrl, seconds: song.shape.seconds, bars: song.shape.beats / 4 }
 });

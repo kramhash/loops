@@ -14,6 +14,11 @@ export type FinishOptions = {
    * the `u_caption` uniform picking one. The bloom also follows `u_bloomGain`.
    */
   caption?: { texture: string; panels: number; aspect: number };
+  /**
+   * Tears the frame by the `u_glitch` uniform (0–1): slices of it shift
+   * sideways and its colours split, a new tear for each `u_glitchSeed`.
+   */
+  glitch?: boolean;
 };
 
 /**
@@ -21,7 +26,13 @@ export type FinishOptions = {
  * of its samples: bloom (see bloom.glsl.ts), then `display` adds it and applies
  * the vignette, an ACES tone curve and dither.
  */
-export const finishPasses = ({ loopSeconds, bloomStrength = 0.5, vignette = 0.42, caption }: FinishOptions): PassOptions[] => [
+export const finishPasses = ({
+  loopSeconds,
+  bloomStrength = 0.5,
+  vignette = 0.42,
+  caption,
+  glitch = false
+}: FinishOptions): PassOptions[] => [
   ...bloomPasses("scene"),
   {
     name: "display",
@@ -57,6 +68,13 @@ vec4 captionAt(vec2 uv) {
     : ""
 }
 
+${
+  glitch
+    ? `uniform float u_glitch;
+uniform float u_glitchSeed;
+`
+    : ""
+}
 const float LOOP_SECONDS = ${loopSeconds.toFixed(6)};
 
 float hash31(vec3 p) {
@@ -69,9 +87,41 @@ vec3 aces(vec3 x) {
   return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 
-void main() {
-  vec3 color = texelFetch(u_scene, ivec2(gl_FragCoord.xy), 0).rgb;
-  color += texture(u_${BLOOM}, v_uv).rgb * ${(bloomStrength / BLOOM_LEVELS).toFixed(5)}${caption ? " * u_bloomGain" : ""};
+${
+  glitch
+    ? `// The frame at \`pixel\`, torn: some horizontal slices shift sideways, red
+// and blue pull apart, and a few blocks swap their channels.
+vec3 torn(vec2 pixel, vec2 size) {
+  float seed = u_glitchSeed;
+  float rows = mix(14.0, 40.0, hash31(vec3(seed, 1.0, 7.0)));
+  float slice = floor(pixel.y / size.y * rows);
+  float pick = hash31(vec3(slice, seed, 3.0));
+  float shift = pick > 1.0 - 0.65 * u_glitch ? (hash31(vec3(slice, seed, 5.0)) - 0.5) * 0.3 * size.x * u_glitch : 0.0;
+  float split = 0.018 * size.x * u_glitch * (0.4 + pick);
+  vec2 at = vec2(pixel.x + shift, pixel.y);
+  ivec2 limit = ivec2(size) - 1;
+  vec3 color = vec3(
+    texelFetch(u_scene, clamp(ivec2(at + vec2(split, 0.0)), ivec2(0), limit), 0).r,
+    texelFetch(u_scene, clamp(ivec2(at), ivec2(0), limit), 0).g,
+    texelFetch(u_scene, clamp(ivec2(at - vec2(split, 0.0)), ivec2(0), limit), 0).b
+  );
+  color += texture(u_${BLOOM}, at / size).rgb * ${(bloomStrength / BLOOM_LEVELS).toFixed(5)}${caption ? " * u_bloomGain" : ""};
+  vec2 block = floor(pixel / size.x * vec2(9.0, 9.0));
+  if (hash31(vec3(block, seed + 11.0)) > 1.0 - 0.1 * u_glitch * u_glitch) color = color.gbr;
+  return color;
+}
+
+`
+    : ""
+}void main() {
+${
+  glitch
+    ? `  vec3 color = u_glitch > 0.0
+    ? torn(gl_FragCoord.xy, vec2(textureSize(u_scene, 0)))
+    : texelFetch(u_scene, ivec2(gl_FragCoord.xy), 0).rgb + texture(u_${BLOOM}, v_uv).rgb * ${(bloomStrength / BLOOM_LEVELS).toFixed(5)}${caption ? " * u_bloomGain" : ""};`
+    : `  vec3 color = texelFetch(u_scene, ivec2(gl_FragCoord.xy), 0).rgb;
+  color += texture(u_${BLOOM}, v_uv).rgb * ${(bloomStrength / BLOOM_LEVELS).toFixed(5)}${caption ? " * u_bloomGain" : ""};`
+}
   color *= 1.0 - ${vignette.toFixed(3)} * smoothstep(0.18, 0.82, length(v_uv - 0.5));
   color = aces(color);
   float phase = fract(u_frameTime / LOOP_SECONDS);
