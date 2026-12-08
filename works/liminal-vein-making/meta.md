@@ -21,5 +21,15 @@ raymarching, sdf, signed distance field, glsl, shader, webgl, generative art, fr
 LIMINAL VEIN
 
 ## X
-How LIMINAL VEIN is made, one bar per stage: SDF → normals → light → bloom → rhythm. Code on screen. Made with frapx × vixeq.
-シェーダーの 1 フレームができるまで。 https://kramhash.github.io/frapx/ #つぶやきGLSL #shaders
+### Post (attach the video directly)
+How LIMINAL VEIN is made, one bar per stage: SDF → normals → light → bloom → rhythm. Code on screen.
+シェーダーの 1 フレームができるまで。
+
+Made with frapx → https://kramhash.github.io/frapx/
+#GLSL #shaders
+
+### Reply
+YouTube Shorts: <YouTube Shorts URL>
+Code: https://github.com/kramhash/loops
+Timing: vixeq https://github.com/kramhash/vixeq
+Music by kramhash (CC BY 4.0)

@@ -18,5 +18,15 @@ Music by kramhash (CC BY 4.0) — use it in your Shorts with credit.
 raymarching, sdf, signed distance field, glsl, shader, webgl, generative art, frapx, vixeq
 
 ## X
-NUCLEUS — a mass that splits on every kick and fuses again before the next. GLSL on frapx × timing on vixeq.
-キックで分裂して融合する塊。 https://kramhash.github.io/frapx/ #つぶやきGLSL #generativeart
+### Post (attach the video directly)
+NUCLEUS — a mass that splits on every kick and fuses again before the next.
+キックで分裂して融合する塊。
+
+Made with frapx → https://kramhash.github.io/frapx/
+#GLSL #generativeart
+
+### Reply
+YouTube Shorts: <YouTube Shorts URL>
+Code: https://github.com/kramhash/loops
+Timing: vixeq https://github.com/kramhash/vixeq
+Music by kramhash (CC BY 4.0)

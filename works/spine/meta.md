@@ -18,5 +18,15 @@ Music by kramhash (CC BY 4.0) — use it in your Shorts with credit.
 raymarching, sdf, signed distance field, glsl, shader, webgl, generative art, frapx, vixeq
 
 ## X
-SPINE — hexagonal layers that turn on every kick, a new way each bar. GLSL on frapx × timing on vixeq.
-キックで回る六角形の柱。 https://kramhash.github.io/frapx/ #つぶやきGLSL #generativeart
+### Post (attach the video directly)
+SPINE — hexagonal layers that turn on every kick, a new way each bar.
+キックで回る六角形の柱。
+
+Made with frapx → https://kramhash.github.io/frapx/
+#GLSL #generativeart
+
+### Reply
+YouTube Shorts: <YouTube Shorts URL>
+Code: https://github.com/kramhash/loops
+Timing: vixeq https://github.com/kramhash/vixeq
+Music by kramhash (CC BY 4.0)

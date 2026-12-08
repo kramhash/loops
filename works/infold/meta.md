@@ -18,5 +18,15 @@ Music by kramhash (CC BY 4.0) — use it in your Shorts with credit.
 raymarching, sdf, signed distance field, glsl, shader, webgl, generative art, frapx, vixeq, fractal, kifs, infinite zoom
 
 ## X
-INFOLD — dive into a fractal land and its summit is the whole land again. A seamless 18 s loop, GLSL on frapx × timing on vixeq.
-潜っても潜っても同じ大地に着くフラクタル。 https://kramhash.github.io/frapx/ #GLSL #generativeart
+### Post (attach the video directly)
+INFOLD — an endless dive into a land that folds into itself.
+潜っても潜っても同じ大地に着くフラクタル。
+
+Made with frapx → https://kramhash.github.io/frapx/
+#GLSL #generativeart
+
+### Reply
+YouTube Shorts: <YouTube Shorts URL>
+Code: https://github.com/kramhash/loops
+Timing: vixeq https://github.com/kramhash/vixeq
+Music by kramhash (CC BY 4.0)

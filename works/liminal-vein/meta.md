@@ -18,5 +18,15 @@ Music by kramhash (CC BY 4.0) — use it in your Shorts with credit.
 raymarching, sdf, signed distance field, glsl, shader, webgl, generative art, frapx, vixeq
 
 ## X
-LIMINAL VEIN — a tunnel that breathes with its own song. Raymarched GLSL on frapx × timing on vixeq.
-曲に合わせて呼吸するトンネル。 https://kramhash.github.io/frapx/ #つぶやきGLSL #generativeart
+### Post (attach the video directly)
+LIMINAL VEIN — a tunnel that breathes with its own song.
+曲に合わせて呼吸するトンネル。
+
+Made with frapx → https://kramhash.github.io/frapx/
+#GLSL #generativeart
+
+### Reply
+YouTube Shorts: <YouTube Shorts URL>
+Code: https://github.com/kramhash/loops
+Timing: vixeq https://github.com/kramhash/vixeq
+Music by kramhash (CC BY 4.0)
