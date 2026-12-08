@@ -38,6 +38,33 @@ def onset_strength(samples, hop):
     return [max(0.0, env[i] - env[i - 3]) if i >= 3 else 0.0 for i in range(len(env))]
 
 
+def hit_offset_ms(samples, rate, period_ms):
+    """Median offset of a drum stem's hits from the nearest 16th, in ms.
+
+    Each hit is found where the 1 ms envelope jumps most, then walked back
+    to where its rise starts: a kick keeps swelling for ~20 ms after it
+    starts, so measuring where the energy grows most (grid_offset_ms) reads
+    it late. None when the stem has no hits."""
+    hop = rate // 1000
+    env = [math.sqrt(sum(x * x for x in samples[i:i + hop]) / hop) for i in range(0, len(samples) - hop, hop)]
+    rise = [max(0.0, env[i] - env[i - 1]) if i else 0.0 for i in range(len(env))]
+    threshold = 0.3 * max(rise, default=0.0)
+    if threshold <= 0:
+        return None
+    offsets, last = [], -100
+    for i in range(1, len(rise) - 1):
+        if rise[i] >= threshold and rise[i] >= rise[i - 1] and rise[i] >= rise[i + 1] and i - last > 40:
+            last = i
+            start = i
+            while start > 0 and i - start < 20 and env[start - 1] < env[start]:
+                start -= 1
+            offsets.append(start - round(start / period_ms) * period_ms)
+    if not offsets:
+        return None
+    offsets.sort()
+    return offsets[len(offsets) // 2]
+
+
 def grid_offset_ms(strength, hop_ms, period_ms):
     best = (0.0, 0)
     for offset in range(int(period_ms)):

@@ -43,13 +43,21 @@ python3 -I scripts/analyze-wav.py music/<song>/music.wav music/<song>/analysis.j
 ## Rendering
 
 ```sh
-pnpm build
-pnpm render --path /works/liminal-vein/ --out renders/liminal-vein \
-  --encode h264 --audio music/liminal-vein/music.wav --strict-audio
+pnpm render:work infold
 ```
 
-`--set spp=N` changes the samples per frame (default 32), `--set shutter=F`
-the motion blur, and `--resolution WxH` the size.
+builds the site and renders the work with its own song to
+`renders/<work>/<work>.mp4`, resuming when the browser falls over. It keeps
+the last video beside it, dated, and checks the loop's seam: it compares how
+much the picture changes from the last frame to the first with every other
+pair of frames, and warns when the seam changes most. It also writes
+`<work>-seam.mp4`, a few seconds either side of the seam with the sound, to
+judge by eye, then deletes the frames.
+
+Other options go to `frapx-render`: `--set spp=N` changes the samples per
+frame (default 32), `--set shutter=F` the motion blur, and `--resolution WxH`
+the size. `--out <dir>` renders somewhere else, e.g. for a quick test:
+`pnpm render:work infold --out renders/test/infold --resolution 270x480 --set spp=4`.
 
 ## License
 

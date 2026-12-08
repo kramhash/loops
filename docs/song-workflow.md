@@ -64,6 +64,11 @@ Export (`Ctrl+R`):
 3. **Finish** — fix what the preview showed, mix, export the final, run
    `song:import` again and commit `music/<song>/`.
 
+**Changing a song a work already uses**: export it again, run
+`pnpm song:import <song> <export-dir>` under the same name (it overwrites
+`music/<song>/`; git keeps the last one), then `pnpm render:work <work>` for
+each work that plays it.
+
 ## What `song:import` does
 
 `pnpm song:import <song> <export-dir>` finds the master and the
@@ -72,8 +77,13 @@ KICK / SNARE / HAT stems by name (or take `--master`, `--kick`, `--snare`,
 
 - **checks** the master and stops on a failure (`--force` writes anyway):
   48 kHz; exactly 8 or 9 bars at a whole BPM that makes a whole number of
-  frames; true peak at most −1 dBTP; the beat grid within 2 ms of sample 0.
-  Loudness away from −14 LUFS only warns. The length says how many bars and
+  frames; the beat grid within 2 ms of sample 0, read from where the drum
+  stems' hits start. Loudness away from −14 LUFS and a master that is not
+  24-bit only warn.
+- **turns the master down** when its true peak is over −1 dBTP: the whole
+  master, by the same amount, to −1.1 dBTP, and nothing else. It prints how
+  far and records it as `gainDb` in `song.json`. YouTube plays at −14 LUFS,
+  so it sounds the same there. The length says how many bars and
   which tempo; when it fits both (15 s is 8 bars at 128 BPM or 9 at 144),
   `--bars 8` or `--bars 9` picks.
 - **splits the bars** into the calm, the drop and the break: 4 + 4 for 8 bars,

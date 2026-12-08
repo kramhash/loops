@@ -16,10 +16,12 @@ loop must be a whole number of frames at 60 fps and the tempo a whole BPM.
 When a length fits both (15 s is 8 bars at 128 or 9 at 144), --bars picks.
 
 Checks that stop it (unless --force): not 48 kHz; a length that is no whole
-number of bars at a whole BPM and a whole number of frames; true peak over
--1 dBTP; the beat grid more than 2 ms off sample 0 (FL's plugin delay
-compensation shifts it; turn on "Trim PDC silence"). Loudness away from
--14 LUFS only warns.
+number of bars at a whole BPM and a whole number of frames; the beat grid
+more than 2 ms off sample 0 (FL's plugin delay compensation shifts it; turn
+on "Trim PDC silence"). A true peak over -1 dBTP is fixed instead: the whole
+master is turned down until it fits, and nothing else is done to the sound
+(YouTube plays at -14 LUFS, so the quieter master sounds the same there).
+Loudness away from -14 LUFS and a master that is not 24-bit only warn.
 """
 
 import argparse
@@ -44,6 +46,9 @@ BPM_RANGE = (60, 200)
 LUFS_TARGET = -14.0
 LUFS_TOLERANCE = 2.0
 TRUE_PEAK_MAX = -1.0
+# How far under TRUE_PEAK_MAX a turned-down master lands, so the re-measured
+# peak does not round back over it.
+TRUE_PEAK_MARGIN = 0.1
 GRID_TOLERANCE_MS = 2.0
 # A 16th counts as a hit when the stem rises by this ratio into it, within
 # this many dB of the stem's loudest hit.
@@ -256,6 +261,8 @@ def main():
     rate, samples_count = int(info["sample_rate"]), int(info["duration_ts"])
     if rate != RATE:
         problems.error(f"master is {rate} Hz; export at {RATE} Hz")
+    if info["codec_name"] != "pcm_s24le":
+        problems.warn(f"master is {info['codec_name']}, not 24-bit WAV (pcm_s24le)")
     fits = tempos(samples_count, rate, [args.bars] if args.bars else sorted(SECTIONS))
     if len(fits) > 1:
         sys.exit(f"master's length fits {', '.join(f'{b} bars at {t} BPM' for b, t in fits)}; pick with --bars")
@@ -273,15 +280,26 @@ def main():
 
     integrated, true_peak = loudness(files["master"])
     print(f"level   {integrated:.1f} LUFS, true peak {true_peak:.1f} dBTP")
+    gain_db = 0.0
     if true_peak > TRUE_PEAK_MAX + 0.05:
-        problems.error(f"true peak {true_peak:.1f} dBTP is over {TRUE_PEAK_MAX} dBTP; lower the limiter's ceiling")
-    if abs(integrated - LUFS_TARGET) > LUFS_TOLERANCE:
-        problems.warn(f"{integrated:.1f} LUFS is far from {LUFS_TARGET} LUFS")
+        gain_db = round(TRUE_PEAK_MAX - TRUE_PEAK_MARGIN - true_peak, 2)
+        print(f"        true peak is over {TRUE_PEAK_MAX} dBTP: turning the master down {-gain_db:.2f} dB")
+    if abs(integrated + gain_db - LUFS_TARGET) > LUFS_TOLERANCE:
+        problems.warn(f"{integrated + gain_db:.1f} LUFS is far from {LUFS_TARGET} LUFS")
 
-    grid_source = next((files[r] for r in ("kick", "hat", "snare") if files.get(r)), files["master"])
-    hop_ms = 5
-    strength = check.onset_strength(check.decode(str(grid_source), RATE), int(RATE * hop_ms / 1000))
-    offset = check.grid_offset_ms(strength, hop_ms, 60000 / bpm / 4)
+    period_ms = 60000 / bpm / 4
+    offset, grid_source = None, None
+    for role in ("kick", "snare", "hat"):
+        if files.get(role):
+            offset = check.hit_offset_ms(check.decode(str(files[role]), RATE), RATE, period_ms)
+            if offset is not None:
+                grid_source = files[role]
+                break
+    if offset is None:
+        # No drum stem with hits: read the hats off the master instead.
+        grid_source, hop_ms = files["master"], 1
+        strength = check.onset_strength(check.decode(str(grid_source), RATE, "highpass=f=6000"), RATE // 1000)
+        offset = check.grid_offset_ms(strength, hop_ms, period_ms)
     print(f"grid    {offset:+.0f} ms off sample 0 (from {grid_source.name})")
     if abs(offset) > GRID_TOLERANCE_MS:
         problems.error(f"the beat grid is {offset:+.0f} ms off sample 0; turn on Trim PDC silence and export again")
@@ -296,7 +314,18 @@ def main():
         tracks[role] = hits or [0.0] * steps
         print(f"{role:7s} {sum(1 for v in tracks[role] if v > 0)}/{steps} sixteenths hit")
 
-    master = check.decode(str(files["master"]), RATE)
+    out = REPO / "music" / args.name
+    out.mkdir(parents=True, exist_ok=True)
+    if gain_db:
+        codec = info["codec_name"] if info["codec_name"].startswith("pcm_") else "pcm_s24le"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(files["master"]), "-af", f"volume={gain_db}dB",
+                        "-c:a", codec, str(out / "music.wav")], check=True)
+        integrated, true_peak = loudness(out / "music.wav")
+        print(f"level   {integrated:.1f} LUFS, true peak {true_peak:.1f} dBTP after turning it down")
+    else:
+        shutil.copyfile(files["master"], out / "music.wav")
+
+    master = check.decode(str(out / "music.wav"), RATE)
     bar_seconds = loop_seconds / bars
     levels = [db(rms(master, b * bar_seconds, (b + 1) * bar_seconds)) for b in range(bars)]
     low, high = min(levels), max(levels)
@@ -311,12 +340,11 @@ def main():
         "lufs": round(integrated, 1),
         "tracks": tracks,
         "energy": energy,
-        "bands": bands(files["master"], frames),
+        "bands": bands(out / "music.wav", frames),
     }
+    if gain_db:
+        song["gainDb"] = gain_db
 
-    out = REPO / "music" / args.name
-    out.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(files["master"], out / "music.wav")
     (out / "song.json").write_text(json.dumps(song, separators=(",", ":")) + "\n")
     svg(song, out / "song.svg")
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(out / "music.wav"), "-c:a", "aac_at", "-b:a", "160k",

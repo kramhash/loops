@@ -9,6 +9,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "render": "frapx-render dist",
+    "render:work": "node scripts/render-work.mjs",
     "song:import": "python3 -I scripts/import-song.py",
     "song:preview": "node scripts/preview-song.mjs"
   },
