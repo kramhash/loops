@@ -11,11 +11,12 @@ YouTube Shorts.
 | [SPINE](works/spine/) | `music/liminal-vein` |
 | [NUCLEUS](works/nucleus/) | `music/liminal-vein` |
 | [LIMINAL VEIN, the making](works/liminal-vein-making/) | `music/liminal-vein` |
+| [INFOLD](works/infold/) | `music/infold` (120 BPM, 9 bars) |
 
 ## Making a song
 
-Songs are made in FL Studio to a fixed shape (8 bars at 120, 128 or 144 BPM)
-and brought in with `pnpm song:import`; `pnpm song:preview` tries one on
+Songs are made in FL Studio to a fixed shape (8 bars, or 9 with a break, at a
+tempo that makes a whole number of frames) and brought in with `pnpm song:import`; `pnpm song:preview` tries one on
 every work. See [docs/song-workflow.md](docs/song-workflow.md).
 
 ## How a work is made
@@ -27,7 +28,8 @@ every work. See [docs/song-workflow.md](docs/song-workflow.md).
   that decay since their step, held values) as a pure function of time, so any
   frame renders the same however it is reached.
 - `shared/work.ts` sets up a work's page: the passes, the song as its clock
-  (the **Sound** button), `?frame=N` to hold a frame, and the render target
+  (the **Sound** button), `?frame=N` to hold a frame, `?bars=8-9` to repeat
+  some bars with their sound, and the render target
   for `frapx-render`, vertical 1080 × 1920 at 60 fps by default.
 - `works/<name>/` is one work: its shaders and how it moves with the song.
 
